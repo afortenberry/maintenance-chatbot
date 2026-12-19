@@ -11,6 +11,7 @@ Intents handled:
 
 import logging
 import os
+import time
 from datetime import datetime, timezone
 
 import boto3
@@ -20,6 +21,8 @@ logger.setLevel(logging.INFO)
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
 EMERGENCY_PHONE = os.environ.get("EMERGENCY_PHONE", "the emergency maintenance line")
+
+TICKET_TTL_DAYS = int(os.environ.get("TICKET_TTL_DAYS", "0"))  # 0 = keep forever
 
 COUNTER_KEY = "COUNTER"
 FIRST_TICKET = 1000
@@ -63,16 +66,18 @@ def report_maintenance(intent: dict) -> dict:
     urgency = (slot_value(intent, "Urgency") or "routine").lower()
 
     ticket_id = next_ticket_id()
-    table.put_item(
-        Item={
-            "ticket_id": ticket_id,
-            "unit": unit,
-            "issue_type": issue,
-            "urgency": urgency,
-            "status": "Open",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-    )
+    item = {
+        "ticket_id": ticket_id,
+        "unit": unit,
+        "issue_type": issue,
+        "urgency": urgency,
+        "status": "Open",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if TICKET_TTL_DAYS > 0:
+        # DynamoDB TTL deletes the item automatically after this Unix time (demo cleanup).
+        item["expires_at"] = int(time.time()) + TICKET_TTL_DAYS * 86400
+    table.put_item(Item=item)
     logger.info({"event": "ticket_created", "ticket_id": ticket_id, "issue": issue, "urgency": urgency})
 
     if urgency == "emergency":

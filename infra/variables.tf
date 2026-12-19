@@ -13,3 +13,15 @@ variable "emergency_phone" {
   type        = string
   default     = "555-0100"
 }
+
+variable "ticket_ttl_days" {
+  description = "Auto-delete demo tickets after this many days (0 = keep forever)"
+  type        = number
+  default     = 7
+}
+
+variable "allowed_origins" {
+  description = "Websites allowed to call the chat API from a browser (CORS)"
+  type        = list(string)
+  default     = ["https://alvinfortenberry.com", "https://www.alvinfortenberry.com"]
+}

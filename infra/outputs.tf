@@ -15,3 +15,8 @@ output "cli_test_example" {
 output "tickets_table" {
   value = aws_dynamodb_table.tickets.name
 }
+
+output "chat_api_url" {
+  description = "Send this to Claude to wire up the website widget"
+  value       = "${aws_apigatewayv2_api.chat.api_endpoint}/chat"
+}

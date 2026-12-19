@@ -39,6 +39,20 @@ Lambda fulfillment (Python 3.13) ── atomic ticket counter + PutItem ──�
 | **IAM** | The Lambda can only Get, Put or Update one table. The Lex role only has Polly (for voice). The Lambda permission only allows this bot's alias. |
 | **Terraform + CloudFormation** | Terraform deploys everything. The Lex bot definition lives in `infra/lex-bot.yaml` and is deployed via `aws_cloudformation_stack`, because CloudFormation's `AWS::Lex::Bot` can define the entire bot (intents, slots, prompts and the test alias Lambda hook) declaratively in one place. |
 
+## Live web chat
+
+The bot also powers a chat widget on [alvinfortenberry.com](https://alvinfortenberry.com):
+
+```
+Browser widget ──POST /chat──▶ API Gateway (HTTP API, CORS locked to my domain, 2 req/s throttle)
+                                   ▼
+                            chat-proxy Lambda ── input validation ──▶ Lex RecognizeText (prod alias)
+```
+
+- **Prod alias + bot version:** the site talks to an immutable, numbered bot version through a `prod` alias. The built-in test alias is only for console testing.
+- **No credentials in the browser:** the page calls a public API, and only the proxy Lambda's role can call `lex:RecognizeText`, and only on the prod alias.
+- **Abuse and cost guardrails:** API throttling (2 requests/s, burst 5), 200-character message limit, session ID validation, and demo tickets auto-expire after 7 days (DynamoDB TTL).
+
 ## Run it
 
 ```powershell
@@ -73,7 +87,6 @@ Lex text requests are $0.00075 each (free tier: 10,000 a month for the first yea
 
 ## What I'd add next
 
-- A web chat widget on my portfolio site (API Gateway + Lambda calling `RecognizeText`)
 - Amazon Connect for phone calls using the same bot
 - Bedrock-powered free-text descriptions ("describe the problem"), plus summarizing for technicians
 - An SNS/email alert to on-call maintenance for emergency tickets

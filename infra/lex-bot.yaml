@@ -190,6 +190,37 @@ Resources:
                         PlainTextMessage:
                           Value: "Sorry, I didn't catch that. You can say something like 'my sink is leaking' or 'check ticket 1001'."
 
+  # A numbered, immutable snapshot of the bot for real traffic.
+  # The built-in test alias is meant for console testing only.
+  BotVersion:
+    Type: AWS::Lex::BotVersion
+    Properties:
+      BotId: !Ref Bot
+      Description: Version used by the prod alias
+      BotVersionLocaleSpecification:
+        - LocaleId: en_US
+          BotVersionLocaleDetails:
+            SourceBotVersion: DRAFT
+
+  ProdAlias:
+    Type: AWS::Lex::BotAlias
+    Properties:
+      BotAliasName: prod
+      BotId: !Ref Bot
+      BotVersion: !GetAtt BotVersion.BotVersion
+      BotAliasLocaleSettings:
+        - LocaleId: en_US
+          BotAliasLocaleSetting:
+            Enabled: true
+            CodeHookSpecification:
+              LambdaCodeHook:
+                CodeHookInterfaceVersion: "1.0"
+                LambdaArn: !Ref FulfillmentLambdaArn
+
 Outputs:
   BotId:
     Value: !Ref Bot
+  ProdAliasId:
+    Value: !GetAtt ProdAlias.BotAliasId
+  ProdAliasArn:
+    Value: !GetAtt ProdAlias.Arn
