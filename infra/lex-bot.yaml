@@ -1,0 +1,195 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Maintenance request chatbot (Amazon Lex V2). Deployed by Terraform through
+  aws_cloudformation_stack because CloudFormation can define the whole bot
+  (intents, slots, prompts and the test alias Lambda hook) in one resource.
+
+Parameters:
+  BotName:
+    Type: String
+  BotRoleArn:
+    Type: String
+  FulfillmentLambdaArn:
+    Type: String
+
+Resources:
+  Bot:
+    Type: AWS::Lex::Bot
+    Properties:
+      Name: !Ref BotName
+      Description: Takes resident maintenance requests and checks ticket status.
+      RoleArn: !Ref BotRoleArn
+      DataPrivacy:
+        ChildDirected: false
+      IdleSessionTTLInSeconds: 300
+      AutoBuildBotLocales: true
+      TestBotAliasSettings:
+        BotAliasLocaleSettings:
+          - LocaleId: en_US
+            BotAliasLocaleSetting:
+              Enabled: true
+              CodeHookSpecification:
+                LambdaCodeHook:
+                  CodeHookInterfaceVersion: "1.0"
+                  LambdaArn: !Ref FulfillmentLambdaArn
+      BotLocales:
+        - LocaleId: en_US
+          NluConfidenceThreshold: 0.40
+          VoiceSettings:
+            VoiceId: Joanna
+          SlotTypes:
+            - Name: IssueType
+              Description: Category of the maintenance problem
+              ValueSelectionSetting:
+                ResolutionStrategy: TOP_RESOLUTION
+              SlotTypeValues:
+                - SampleValue: { Value: plumbing }
+                  Synonyms: [{ Value: leak }, { Value: sink }, { Value: toilet }, { Value: faucet }, { Value: pipe }, { Value: shower }, { Value: water heater }, { Value: drain }]
+                - SampleValue: { Value: electrical }
+                  Synonyms: [{ Value: outlet }, { Value: power }, { Value: lights }, { Value: light }, { Value: breaker }, { Value: switch }]
+                - SampleValue: { Value: appliance }
+                  Synonyms: [{ Value: fridge }, { Value: refrigerator }, { Value: oven }, { Value: stove }, { Value: dishwasher }, { Value: washer }, { Value: dryer }, { Value: microwave }]
+                - SampleValue: { Value: hvac }
+                  Synonyms: [{ Value: heat }, { Value: heater }, { Value: AC }, { Value: air conditioning }, { Value: air conditioner }, { Value: furnace }, { Value: thermostat }]
+                - SampleValue: { Value: pest control }
+                  Synonyms: [{ Value: bugs }, { Value: roaches }, { Value: mice }, { Value: rats }, { Value: ants }, { Value: pests }]
+                - SampleValue: { Value: other }
+                  Synonyms: [{ Value: door }, { Value: window }, { Value: lock }, { Value: something else }]
+            - Name: Urgency
+              Description: How urgent the request is
+              ValueSelectionSetting:
+                ResolutionStrategy: TOP_RESOLUTION
+              SlotTypeValues:
+                - SampleValue: { Value: emergency }
+                  Synonyms: [{ Value: flooding }, { Value: fire }, { Value: gas }, { Value: dangerous }, { Value: right now }]
+                - SampleValue: { Value: urgent }
+                  Synonyms: [{ Value: asap }, { Value: soon }, { Value: today }, { Value: pretty urgent }]
+                - SampleValue: { Value: routine }
+                  Synonyms: [{ Value: not urgent }, { Value: whenever }, { Value: low }, { Value: no rush }]
+          Intents:
+            - Name: Greeting
+              Description: Hello and help
+              SampleUtterances:
+                - Utterance: hi
+                - Utterance: hello
+                - Utterance: hey
+                - Utterance: help
+                - Utterance: what can you do
+              IntentClosingSetting:
+                ClosingResponse:
+                  MessageGroupsList:
+                    - Message:
+                        PlainTextMessage:
+                          Value: "Hi! I can report a maintenance issue or check the status of a ticket. What do you need?"
+
+            - Name: ReportMaintenance
+              Description: Resident reports a maintenance problem
+              SampleUtterances:
+                - Utterance: I need maintenance
+                - Utterance: I need to report a maintenance issue
+                - Utterance: Something is broken
+                - Utterance: I want to submit a work order
+                - Utterance: My {IssueType} is broken
+                - Utterance: My {IssueType} is leaking
+                - Utterance: My {IssueType} is not working
+                - Utterance: The {IssueType} stopped working
+                - Utterance: I have a {IssueType} problem
+                - Utterance: I have a {IssueType} issue in unit {UnitNumber}
+                - Utterance: There is a {IssueType} problem in unit {UnitNumber}
+                - Utterance: I have {IssueType}
+              SlotPriorities:
+                - Priority: 1
+                  SlotName: IssueType
+                - Priority: 2
+                  SlotName: UnitNumber
+                - Priority: 3
+                  SlotName: Urgency
+              Slots:
+                - Name: IssueType
+                  SlotTypeName: IssueType
+                  ValueElicitationSetting:
+                    SlotConstraint: Required
+                    PromptSpecification:
+                      MaxRetries: 2
+                      AllowInterrupt: true
+                      MessageGroupsList:
+                        - Message:
+                            PlainTextMessage:
+                              Value: "Sorry to hear that. What kind of issue is it: plumbing, electrical, appliance, heating/AC, pests or something else?"
+                - Name: UnitNumber
+                  SlotTypeName: AMAZON.AlphaNumeric
+                  ValueElicitationSetting:
+                    SlotConstraint: Required
+                    PromptSpecification:
+                      MaxRetries: 2
+                      AllowInterrupt: true
+                      MessageGroupsList:
+                        - Message:
+                            PlainTextMessage:
+                              Value: "What's your unit number?"
+                - Name: Urgency
+                  SlotTypeName: Urgency
+                  ValueElicitationSetting:
+                    SlotConstraint: Required
+                    PromptSpecification:
+                      MaxRetries: 2
+                      AllowInterrupt: true
+                      MessageGroupsList:
+                        - Message:
+                            PlainTextMessage:
+                              Value: "How urgent is it: emergency, urgent or routine?"
+              IntentConfirmationSetting:
+                PromptSpecification:
+                  MaxRetries: 2
+                  MessageGroupsList:
+                    - Message:
+                        PlainTextMessage:
+                          Value: "Just to confirm: a {Urgency} {IssueType} issue in unit {UnitNumber}. Should I submit it?"
+                DeclinationResponse:
+                  MessageGroupsList:
+                    - Message:
+                        PlainTextMessage:
+                          Value: "No problem, I won't submit it. Let me know if you want to start over."
+              FulfillmentCodeHook:
+                Enabled: true
+
+            - Name: CheckTicketStatus
+              Description: Resident asks for the status of a ticket
+              SampleUtterances:
+                - Utterance: What is the status of ticket {TicketId}
+                - Utterance: Check ticket {TicketId}
+                - Utterance: Status of ticket {TicketId}
+                - Utterance: Check my ticket
+                - Utterance: What is the status of my request
+                - Utterance: Any update on my work order
+              SlotPriorities:
+                - Priority: 1
+                  SlotName: TicketId
+              Slots:
+                - Name: TicketId
+                  SlotTypeName: AMAZON.Number
+                  ValueElicitationSetting:
+                    SlotConstraint: Required
+                    PromptSpecification:
+                      MaxRetries: 2
+                      AllowInterrupt: true
+                      MessageGroupsList:
+                        - Message:
+                            PlainTextMessage:
+                              Value: "What's your ticket number?"
+              FulfillmentCodeHook:
+                Enabled: true
+
+            - Name: FallbackIntent
+              Description: Used when the bot doesn't understand
+              ParentIntentSignature: AMAZON.FallbackIntent
+              IntentClosingSetting:
+                ClosingResponse:
+                  MessageGroupsList:
+                    - Message:
+                        PlainTextMessage:
+                          Value: "Sorry, I didn't catch that. You can say something like 'my sink is leaking' or 'check ticket 1001'."
+
+Outputs:
+  BotId:
+    Value: !Ref Bot
